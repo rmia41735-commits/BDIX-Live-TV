@@ -1,0 +1,10 @@
+import {createReportingClient,observePlayback} from './reporting.mjs';
+const $=id=>document.getElementById(id);let client=null,admin=false,busy=false;
+const status=s=>{$('cloud-status').textContent=s};
+async function run(fn){if(busy)return;busy=true;try{await fn()}catch(e){status(e.message)}finally{busy=false}}
+async function refresh(){const rows=await client.list();const list=$('cloud-list');list.replaceChildren();for(const r of rows){const a=document.createElement('article');const p=document.createElement('p');p.textContent=r.channel+' — '+r.issue+' — '+r.status;const d=document.createElement('p');d.textContent=r.details;a.append(p,d);if(admin){const b=document.createElement('button');b.textContent=r.status==='Open'?'Resolve':'Reopen';b.onclick=()=>run(async()=>{await client.resolve(r.id,r.status==='Open'?'Resolved':'Open');await refresh()});a.append(b)}list.append(a)}status(rows.length+' reports loaded (up to 100).')}
+$('cloud-login').onsubmit=e=>{e.preventDefault();run(async()=>{const password=$('cloud-password').value;$('cloud-password').value='';const next=createReportingClient({url:'https://lnprzfsjbmstrnbqfrdz.supabase.co',key:$('cloud-key').value.trim()});const user=await next.signIn($('cloud-email').value,password);client=next;admin=user?.app_metadata?.v4_admin===true||user?.app_metadata?.v4_admin==='true';$('cloud-login').hidden=true;$('cloud-panel').hidden=false;await refresh()})};
+$('cloud-out').onclick=()=>run(async()=>{try{await client.signOut()}finally{client=null;admin=false;$('cloud-list').replaceChildren();$('cloud-report').reset();$('cloud-panel').hidden=true;$('cloud-login').hidden=false;status('Signed out locally.')}});
+$('cloud-refresh').onclick=()=>run(refresh);
+$('cloud-report').onsubmit=e=>{e.preventDefault();run(async()=>{await client.report($('cloud-channel').value,$('cloud-issue').value,$('cloud-details').value);$('cloud-report').reset();await refresh()})};
+observePlayback($('player'),e=>{$('health-status').textContent='Local playback: '+e.state+' at '+e.at});
